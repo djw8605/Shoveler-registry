@@ -248,6 +248,8 @@ def test_shoveler_page(client, settings, monkeypatch):
     _as_admin(monkeypatch)
     page = client.get("/shovelers/shoveler-stuck").text
     assert re.search(r"<h1[^>]*>wisconsin</h1>", page) and "xrd.wisc.edu ·" in page
+    # How long ago it last reported, up by the name.
+    assert re.search(r"Last report <time datetime=\"[^\"]+\"[^>]*>\d+ s ago</time>", page)
     assert "Not publishing" in page and "Nothing published since " in page
     assert "Check that the shoveler can reach RabbitMQ" in page
     assert "4,321" in page and "w@wisc.edu" in page and "v1.5.0" in page
@@ -278,9 +280,20 @@ def test_shoveler_page_without_reports(client, settings, monkeypatch):
     seed_client(settings, "shoveler-new", site="fnal")
     _as_admin(monkeypatch)
     page = client.get("/shovelers/shoveler-new").text
-    assert "Never reported." in page
+    assert "Never reported." in page and "No reports yet" in page
     assert '<code class="font-mono text-xs">amqp.oauth.report_health</code>' in page
     assert 'data-chart=' not in page and "uPlot" not in page
+
+
+def test_shoveler_page_last_report_when_quiet(client, settings, monkeypatch):
+    seed_client(settings, "shoveler-quiet")
+    now = datetime.now(timezone.utc)
+    seed_report(settings, "shoveler-quiet", now - timedelta(hours=3),
+                started_at=now - timedelta(hours=5), packets_received=1,
+                messages_published=1, queue_size=0)
+    _as_admin(monkeypatch)
+    page = client.get("/shovelers/shoveler-quiet").text
+    assert re.search(r"Last report <time[^>]*>3 h ago</time>", page)
 
 
 def test_shoveler_page_flags_an_expired_token(client, settings, monkeypatch):
