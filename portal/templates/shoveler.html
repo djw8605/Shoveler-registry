@@ -48,6 +48,15 @@
         <h1 class="text-xl font-semibold tracking-tight text-slate-900">{{ shoveler.site }}</h1>
         {{ ui.health_badge(shoveler.health) }}
         {% if client.status == "disabled" %}{{ ui.badge("disabled") }}{% endif %}
+        {# How fresh the page's figures are, at a glance; refresh.js keeps it current. #}
+        <p class="text-sm text-slate-600">
+          {%- if latest -%}
+            Last report <time datetime="{{ latest.received_at }}" title="{{ shoveler.as_of }}"
+              class="font-medium tabular-nums {{ 'text-slate-900' if shoveler.stale else 'text-slate-700' }}">{{ shoveler.last_report }} ago</time>
+          {%- else -%}
+            No reports yet
+          {%- endif -%}
+        </p>
       </div>
       {% if client.status != "disabled" %}
         <form method="post" action="/credentials/{{ client.client_id }}/disable"
