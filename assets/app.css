@@ -28,6 +28,11 @@
   .focusable {
     @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2;
   }
+  /* A small link or toggle that is still a 44 px target on a touch phone
+     (WCAG 2.5.5); from sm up it keeps its text height. */
+  .tap {
+    @apply inline-flex min-h-11 items-center sm:min-h-0;
+  }
   /* A link that looks like one at rest, not only on hover: the accent colour
      and a light underline that darkens when pointed at. */
   .link {

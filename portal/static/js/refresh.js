@@ -3,8 +3,9 @@
 // JavaScript the page simply doesn't refresh.
 //
 // A reload shouldn't undo what the reader was doing: open <details id=…>
-// stay open across it (sessionStorage), and while a chart is zoomed
-// (charts.js sets data-zoomed on <html>) the reload waits.
+// stay open across it (sessionStorage), and the reload waits while a chart
+// is zoomed (charts.js sets data-zoomed on <html>) or a form is being
+// filled in (a field has focus or a typed value).
 (function () {
   "use strict";
   var button = document.querySelector("[data-refresh]");
@@ -23,8 +24,17 @@
     });
   });
 
+  function busy() {
+    if (document.documentElement.dataset.zoomed) return true;
+    var active = document.activeElement;
+    if (active && active.matches("input, textarea, select")) return true;
+    return Array.prototype.some.call(
+      document.querySelectorAll("input[type=text], textarea"),
+      function (f) { return f.value !== ""; });
+  }
+
   function reload() {
-    if (document.documentElement.dataset.zoomed) {
+    if (busy()) {
       timer = setTimeout(reload, seconds * 1000);
       return;
     }

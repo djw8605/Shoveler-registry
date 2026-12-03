@@ -34,7 +34,7 @@ Charts are uPlot (vendored from npm at build time, plain JS, no CDN).
 | `main.py` | `create_app(settings)` factory: routes, `SessionMiddleware`, CSRF, the `render()`/`admin_user()`/`refuse()` helpers, machine endpoints (`/token`, `/register`, `/report`). |
 | `expire.py` | Expiry subcommand (idle clients, stale pending registrations, old health reports): `python -m portal.expire`. |
 | `templates/` | Jinja2: `base`, `macros`, `login`, `dashboard`, `shoveler` (one shoveler's health), `registration_token`, `not_authorized`. |
-| `static/js/` | `charts.js` draws the uPlot charts from the `#series` JSON the shoveler page embeds; `refresh.js` reloads that page every minute, pausably (a meta refresh fails WCAG 2.2.1), keeping open `<details>` and waiting while a chart is zoomed; `copy.js` drives the `.js-copy` buttons (clipboard, or select-and-tell where refused). |
+| `static/js/` | `charts.js` draws the uPlot charts from the `#series` JSON the shoveler page embeds; `refresh.js` reloads the dashboard and an enabled shoveler's page every minute, pausably (a meta refresh fails WCAG 2.2.1), keeping open `<details>` and waiting while a chart is zoomed or a form is being filled in; `copy.js` drives the `.js-copy` buttons (clipboard, or select-and-tell where refused). |
 
 ## Dev setup & commands
 
@@ -110,8 +110,9 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   DISABLED approved shoveler can be deleted (`db.delete_disabled_client`); its
   reports go with it (`ON DELETE CASCADE`).
 - **Browser POSTs are CSRF-protected.** Every form includes the per-session
-  `csrf_token`; handlers call `_check_csrf`. Actions that stop or remove
-  something also ask first, via the `confirm_form` macro: the question goes in
+  `csrf_token`; handlers call `_check_csrf`. Actions that stop, remove or
+  restore access also ask first (Forget, which only drops a request that can
+  come back, does not), via the `confirm_form` macro: the question goes in
   `data-confirm` (an escaped attribute), never spliced into a JS string, where
   a quote in a site label would skip the question or run as script. New POST
   routes must do the same.
@@ -155,14 +156,21 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   differ by shape too. Red is only for states, so the charts never use it.
   Show times in UTC. Registration and token badges stay neutral (slate,
   indigo for an unused token), never the health hues.
-- Buttons (`button` variants, rules in its macro comment): red also means a
-  failing state, so it is spent sparingly. `primary` the page's action;
-  `secondary` routine and every repeated row action (Disable in a table);
-  `caution` (red text) a single deliberate stop (Block key, Disable on the
-  shoveler page, Delete in a table); `danger` (filled red) only Delete on the
-  shoveler page. Pass `sr=` to name the row for screen readers, `href=` for a
-  link styled as a button. Links use `.link`; a table row that opens a page
-  uses `.row-link` (put its buttons in a `relative z-10` wrapper). Rules that style uPlot's own markup go outside any
+- Buttons (`button` variants, rules in its macro comment): one variant per
+  action, wherever it stands, so a colour means one thing. `primary` the
+  page's action; `secondary` routine or undoing a stop (Re-enable, Forget,
+  Unblock, Copy); `caution` (red text) stops or refuses something that can be
+  undone or replaced (Block key, Disable, Revoke); `danger` (filled red)
+  cannot be undone (Delete). Pass `sr=` to name the row for screen readers,
+  `href=` for a link styled as a button. Links use `.link`, and `.tap` makes a
+  small link or toggle a 44 px target on phones. A table row that opens a
+  page uses `.row-link`; anything in it to copy, hover or press goes in a
+  `relative z-10` wrapper.
+- Dashboard: the Health card lists every enabled shoveler (with its
+  client_id); disabled ones, which have no health, are in their own card with
+  Re-enable and Delete. Disable lives on a shoveler's own page. Blocked keys
+  come last, so however many there are they never push Health down. Flash messages
+  name the site and may link to it (`_flash(..., link=(href, label))`). Rules that style uPlot's own markup go outside any
   `@layer` in `assets/app.css`, or Tailwind purges them.
 
 ## Testing notes
