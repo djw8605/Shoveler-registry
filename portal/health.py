@@ -46,7 +46,7 @@ LABELS = {
     "not-reporting": "Not reporting",
     "no-packets": "No packets",
     "healthy": "Healthy",
-    "no-reports": "No reports",
+    "no-reports": "Never reported",
     "no-data": "No data",
 }
 
@@ -474,14 +474,21 @@ def pin_onset(runs: list[Run], health: Health) -> list[Run]:
 
 def changes(runs: list[Run], now: datetime) -> list[tuple[Run, str]]:
     """The runs newest first, each with when it held: "Since 13:26 UTC" for
-    the current one, a date on times before today."""
+    the current one, a date on times before today. A range's end carries its
+    own date when it falls on another day than its start, so a run across
+    midnight never reads backwards ("2026-10-20 23:00 – 2026-10-21 01:00")."""
+    today = now.astimezone(timezone.utc).date()
+
     def at(t: datetime) -> str:
-        same_day = t.date() == now.astimezone(timezone.utc).date()
-        return f"{t:%H:%M}" if same_day else f"{t:%Y-%m-%d %H:%M}"
+        return f"{t:%H:%M}" if t.date() == today else f"{t:%Y-%m-%d %H:%M}"
+
+    def until(start: datetime, end: datetime) -> str:
+        return f"{end:%H:%M}" if end.date() == start.date() else f"{end:%Y-%m-%d %H:%M}"
 
     out = []
     for i, r in enumerate(reversed(runs)):
-        when = f"Since {at(r.start)} UTC" if i == 0 else f"{at(r.start)} – {at(r.end)} UTC"
+        when = (f"Since {at(r.start)} UTC" if i == 0
+                else f"{at(r.start)} – {until(r.start, r.end)} UTC")
         out.append((r, when))
     return out
 

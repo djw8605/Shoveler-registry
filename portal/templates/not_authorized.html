@@ -28,14 +28,23 @@
       <p class="text-sm text-slate-600">
         Contact: <span class="font-medium text-slate-900">{{ admin_contact }}</span>
       </p>
-      <p class="text-xs text-slate-400">
+      <p class="text-xs text-slate-500">
         Signed in as {{ user.email or user.sub }}.
       </p>
-      <p class="break-all text-xs text-slate-400">
-        Your CILogon ID (for the admin allow-list):
-        <code class="font-mono">{{ user.sub }}</code>
-      </p>
+      {# What an admin needs to let this person in, so readable and copyable. #}
+      <div class="text-left">
+        <p class="text-xs text-slate-600">Your CILogon ID, for the admin allow-list:</p>
+        <div class="mt-1 flex items-center gap-2">
+          <code class="flex-1 break-all rounded bg-slate-100 px-2 py-1.5 font-mono text-xs text-slate-900">{{ user.sub }}</code>
+          {{ ui.button("Copy", "button", "secondary", extra="js-copy", sr="CILogon ID") }}
+        </div>
+      </div>
     </div>
   {% endcall %}
 </div>
+<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+{% endblock %}
+
+{% block scripts %}
+  <script src="/static/js/copy.js" defer></script>
 {% endblock %}

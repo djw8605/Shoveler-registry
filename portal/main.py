@@ -319,7 +319,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not user:
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         site = _site_label(site)
         if not site:
@@ -335,7 +335,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if ok:
             _flash(request.session, f"Approved {client_id} for {site}.", "info")
         else:
-            _flash(request.session, "That shoveler is no longer pending.", "error")
+            _flash(request.session, NOT_PENDING, "error")
         return RedirectResponse("/dashboard", status_code=303)
 
     @app.post("/pending/{client_id}/reject")
@@ -343,7 +343,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
@@ -353,7 +353,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if ok:
             _flash(request.session, f"Blocked the key of {client_id}.", "info")
         else:
-            _flash(request.session, "That shoveler is no longer pending.", "error")
+            _flash(request.session, NOT_PENDING, "error")
         return RedirectResponse("/dashboard", status_code=303)
 
     @app.post("/pending/{client_id}/delete")
@@ -361,17 +361,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
+            row = db.get_client(conn, client_id)
             ok = db.delete_pending_client(conn, client_id)
         finally:
             conn.close()
-        if ok:
+        if ok and row["disabled_reason"] == db.REJECTED:
+            _flash(request.session, f"Unblocked the key of {client_id}; it may register again.", "info")
+        elif ok:
             _flash(request.session, f"Forgot {client_id}; it may register again.", "info")
         else:
-            _flash(request.session, "That shoveler is no longer pending.", "error")
+            _flash(request.session, NOT_PENDING, "error")
         return RedirectResponse("/dashboard", status_code=303)
 
     @app.post("/registration-tokens")
@@ -382,7 +385,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not user:
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         site = _site_label(site)
         if not site:
@@ -424,7 +427,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
@@ -444,7 +447,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
@@ -465,7 +468,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
@@ -484,7 +487,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not admin_user(request):
             return refuse(request)
         if not _check_csrf(request.session, csrf_token):
-            _flash(request.session, "Invalid CSRF token.", "error")
+            _flash(request.session, STALE_PAGE, "error")
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
@@ -666,6 +669,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 # disabled_reason written when an admin disables a shoveler ("idle" comes
 # from the expire job). Admins may re-enable either.
 DISABLED_BY_ADMIN = "disabled-by-admin"
+
+# Flash messages for a refused admin action, saying what to do next. A bad
+# CSRF token almost always means a page left open past its session.
+STALE_PAGE = "This page was out of date, so nothing changed. Please try again."
+NOT_PENDING = ("That shoveler is no longer pending: another admin may have approved, "
+               "blocked or forgotten it. The page below is current.")
 
 # Where the one-time page tells operators to put the registration token (the
 # shoveler's amqp.oauth.bootstrap_token_file): its state directory, which its

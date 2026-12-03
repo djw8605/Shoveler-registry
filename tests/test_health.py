@@ -115,7 +115,7 @@ def test_totals_and_restarts():
 
 def test_assess_never_reported():
     h = health.assess(None, [], NOW)
-    assert (h.status, h.label, h.summary) == ("no-reports", "No reports", "Never reported.")
+    assert (h.status, h.label, h.summary) == ("no-reports", "Never reported", "Never reported.")
 
 
 @pytest.mark.parametrize("minutes_ago,interval,status", [
@@ -293,7 +293,12 @@ def test_runs_pin_onset_and_describe():
     old = [health.Run("no-data", NOW - timedelta(hours=23), NOW - timedelta(hours=13), 40),
            health.Run("healthy", NOW - timedelta(hours=13), NOW, 52)]
     assert [w for _, w in health.changes(old, NOW)] == [
-        "Since 2026-10-20 23:00 UTC", "2026-10-20 13:00 – 2026-10-20 23:00 UTC"]
+        "Since 2026-10-20 23:00 UTC", "2026-10-20 13:00 – 23:00 UTC"]
+    # One that runs past midnight dates its end too, so it never reads backwards.
+    across = [health.Run("no-data", NOW - timedelta(hours=23), NOW - timedelta(minutes=30), 90),
+              health.Run("healthy", NOW - timedelta(minutes=30), NOW, 2)]
+    assert [w for _, w in health.changes(across, NOW)][1] == (
+        f"2026-10-20 13:00 – {NOW - timedelta(minutes=30):%Y-%m-%d %H:%M} UTC")
     assert health.describe(pinned, NOW) == (
         "Healthy from 11:00 UTC to 11:38 UTC; Not publishing from 11:38 UTC to now.")
     # A different state, or an onset far from the run, leaves the runs alone.

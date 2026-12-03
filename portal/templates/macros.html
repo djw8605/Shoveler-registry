@@ -1,13 +1,19 @@
 {# Reusable UI macros. Utility-class strings live here ONCE, not copy-pasted. #}
 
-{# Variants by consequence, so the colour says how much is at stake:
-   primary   the action the page is for (Approve, Create)
-   secondary routine or easily undone (Re-enable, Forget, Revoke, Copy)
-   caution   stops something, but can be undone (Disable, Block key)
-   danger    cannot be undone (Delete a shoveler); the only filled red
+{# Variants by how much attention the action deserves where it stands. Red
+   also means a failing health state, so it is spent sparingly: a column of
+   identical row buttons stays neutral and lets its question carry the stakes.
+   primary   the action the page is for (Approve, Create, Copy the token)
+   secondary routine, or a repeated row action (Re-enable, Forget, Unblock,
+             Revoke, Disable in a table)
+   caution   a single deliberate stop or removal (Block key; Disable on the
+             shoveler page; Delete in a table)
+   danger    cannot be undone, where it is the one deliberate act (Delete on
+             the shoveler page); the only filled red
    `sr` is read after the label by screen readers only, to say which row a
-   button acts on ("Disable" -> "Disable nebraska"). #}
-{% macro button(label, type="submit", variant="primary", extra="", sr="") %}
+   button acts on ("Disable" -> "Disable nebraska"). With `href` it renders
+   a link that looks like the button. #}
+{% macro button(label, type="submit", variant="primary", extra="", sr="", href="") %}
   {%- set base = "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 sm:min-h-9" -%}
   {%- if variant == "primary" -%}
     {%- set cls = base ~ " bg-indigo-600 text-white hover:bg-indigo-500 focus-visible:ring-indigo-600" -%}
@@ -18,7 +24,11 @@
   {%- elif variant == "danger" -%}
     {%- set cls = base ~ " bg-red-600 text-white hover:bg-red-500 focus-visible:ring-red-600" -%}
   {%- endif -%}
-  <button type="{{ type }}" class="{{ cls }} {{ extra }}">{{ label }}{% if sr %}<span class="sr-only"> {{ sr }}</span>{% endif %}</button>
+  {%- if href -%}
+    <a href="{{ href }}" class="{{ cls }} {{ extra }}">{{ label }}{% if sr %}<span class="sr-only"> {{ sr }}</span>{% endif %}</a>
+  {%- else -%}
+    <button type="{{ type }}" class="{{ cls }} {{ extra }}">{{ label }}{% if sr %}<span class="sr-only"> {{ sr }}</span>{% endif %}</button>
+  {%- endif -%}
 {% endmacro %}
 
 {# A form whose submit asks first. The question lives in data-confirm, where
@@ -49,18 +59,19 @@
 
 {# Registration and token status. Deliberately not the health colours (green,
    amber, red mean a health state): neutral, with indigo for a token still
-   waiting to be used and solid slate for anything switched off. #}
+   waiting to be used and a dashed outline, quieter still, for anything
+   switched off. #}
 {% macro badge(status) %}
   {%- if status in ("disabled", "revoked", "expired") -%}
-    {%- set cls = "bg-slate-600 text-white ring-slate-600" -%}
+    {%- set cls = "border border-dashed border-slate-400 bg-white text-slate-600" -%}
   {%- elif status == "unused" -%}
-    {%- set cls = "bg-indigo-50 text-indigo-700 ring-indigo-200" -%}
+    {%- set cls = "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200" -%}
   {%- elif status == "idle" -%}
-    {%- set cls = "bg-white text-slate-500 ring-slate-300" -%}
+    {%- set cls = "bg-white text-slate-600 ring-1 ring-inset ring-slate-300" -%}
   {%- else -%}
-    {%- set cls = "bg-slate-50 text-slate-700 ring-slate-300" -%}
+    {%- set cls = "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200" -%}
   {%- endif -%}
-  <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ cls }}">{{ status }}</span>
+  <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {{ cls }}">{{ status }}</span>
 {% endmacro %}
 
 {# Why a shoveler is disabled, in words (clients.disabled_reason). #}
@@ -129,7 +140,7 @@
   </ul>
 {% endmacro %}
 
-{# Blocked keys: the identity and Forget, which unblocks the key. #}
+{# Blocked keys: the identity and Unblock. #}
 {% macro blocked_list(blocked, csrf_token) %}
   <ul role="list" class="divide-y divide-slate-100">
     {% for p in blocked %}
@@ -141,46 +152,54 @@
   </ul>
 {% endmacro %}
 
-{# Forget a pending or blocked registration (db.delete_pending_client): the
-   shoveler may register again. #}
+{# Forget a pending registration, or Unblock a blocked key: both remove the
+   row (db.delete_pending_client), so the shoveler may register again. They
+   are named apart because unblocking loosens what an admin decided. #}
 {% macro forget(p, csrf_token, blocked=false) %}
   {%- if blocked -%}
-    {%- set q = "Forget " ~ p.client_id ~ " and unblock its key? If the shoveler registers again it will be back awaiting approval." -%}
+    {%- set label, q = "Unblock", "Unblock the key of " ~ p.client_id ~ "? If the shoveler registers again it will wait for approval." -%}
   {%- else -%}
-    {%- set q = "Forget " ~ p.client_id ~ "? If the shoveler registers again it will be back awaiting approval." -%}
+    {%- set label, q = "Forget", "Forget " ~ p.client_id ~ "? If the shoveler registers again it will be back awaiting approval." -%}
   {%- endif -%}
   {% call confirm_form("/pending/" ~ p.client_id ~ "/delete", q, csrf_token) %}
-    {{ button("Forget", "submit", "secondary", sr=p.client_id) }}
+    {{ button(label, "submit", "secondary", sr=p.client_id) }}
   {% endcall %}
 {% endmacro %}
 
 {# An approved shoveler's access: Disable, or for a disabled one Re-enable
    (no question: it is undone by Disable) and Delete (cannot be undone).
-   `next` returns to the page the form is on. #}
-{% macro shoveler_actions(c, csrf_token, next="") %}
+   In a table (`in_table`) every row has them, so they stay quiet. `enable`
+   false leaves Re-enable to a banner elsewhere on the page. `next` returns
+   to the page the form is on. #}
+{% macro shoveler_actions(c, csrf_token, next="", in_table=false, enable=true) %}
   <div class="flex flex-wrap gap-2">
     {% if c.status != "disabled" %}
       {% call confirm_form("/credentials/" ~ c.client_id ~ "/disable",
            "Disable " ~ c.client_id ~ " (" ~ c.site ~ ")? The shoveler will stop getting tokens. You can re-enable it.",
            csrf_token, next) %}
-        {{ button("Disable", "submit", "caution", sr=c.site) }}
+        {{ button("Disable", "submit", "secondary" if in_table else "caution", sr=c.site) }}
       {% endcall %}
     {% else %}
-      <form method="post" action="/credentials/{{ c.client_id }}/enable">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        {% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
-        {{ button("Re-enable", "submit", "secondary", sr=c.site) }}
-      </form>
+      {% if enable %}{{ reenable(c, csrf_token, next) }}{% endif %}
       {% call confirm_form("/credentials/" ~ c.client_id ~ "/delete",
            "Delete " ~ c.client_id ~ " (" ~ c.site ~ ") and its health reports? This cannot be undone; the shoveler would have to register again.",
            csrf_token) %}
-        {{ button("Delete", "submit", "danger", sr=c.site) }}
+        {{ button("Delete", "submit", "caution" if in_table else "danger", sr=c.site) }}
       {% endcall %}
     {% endif %}
   </div>
 {% endmacro %}
 
-{# Shoveler health (health.Health): a coloured dot and its label. #}
+{% macro reenable(c, csrf_token, next="") %}
+  <form method="post" action="/credentials/{{ c.client_id }}/enable">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
+    {{ button("Re-enable", "submit", "secondary", sr=c.site) }}
+  </form>
+{% endmacro %}
+
+{# Shoveler health (health.Health): a coloured dot and its label. "Not
+   reporting" has a hollow dot, as in the tracker: nothing heard. #}
 {% macro health_badge(h) %}
   {%- if h.status == "healthy" -%}
     {%- set cls, dot = "bg-green-50 text-green-700 ring-green-600/20", "bg-green-600" -%}
@@ -188,6 +207,8 @@
     {%- set cls, dot = "bg-amber-50 text-amber-800 ring-amber-600/30", "bg-amber-600" -%}
   {%- elif h.status == "no-reports" -%}
     {%- set cls, dot = "bg-slate-50 text-slate-600 ring-slate-500/20", "bg-slate-500" -%}
+  {%- elif h.status == "not-reporting" -%}
+    {%- set cls, dot = "bg-red-50 text-red-700 ring-red-600/20", "border border-red-600 bg-white" -%}
   {%- else -%}
     {%- set cls, dot = "bg-red-50 text-red-700 ring-red-600/20", "bg-red-600" -%}
   {%- endif -%}
@@ -261,8 +282,8 @@
 {% macro tracker_changes(changes) %}
   <ol class="divide-y divide-slate-100 text-sm" aria-label="Changes">
     {% for r, when in changes %}
-      <li class="flex items-baseline gap-4 py-1.5">
-        <span class="w-52 shrink-0 tabular-nums text-slate-500">{{ when }}</span>
+      <li class="flex flex-col gap-0.5 py-1.5 sm:flex-row sm:items-baseline sm:gap-4">
+        <span class="tabular-nums text-slate-500 sm:w-80 sm:shrink-0">{{ when }}</span>
         <span class="flex items-center gap-1.5 text-slate-900">
           <span class="flex h-3 w-2.5 items-end" aria-hidden="true"><span class="w-full {{ state_block(r.state) }}"></span></span>{{ r.label }}
         </span>

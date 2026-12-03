@@ -65,6 +65,19 @@
     </p>
   </div>
 
+  {# A disabled shoveler's health is frozen at its last report, so say so
+     first, with the way back. Dashed and neutral, like its badge. #}
+  {% if client.status == "disabled" %}
+    <div class="flex flex-col gap-3 rounded-md border border-dashed border-slate-400 bg-white px-4 py-3 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:gap-6" role="status">
+      <p class="max-w-prose">
+        <span class="font-medium text-slate-900">Disabled {{ ui.disabled_reason(client.disabled_reason) }}.</span>
+        It gets no tokens and its reports are refused, so its health below is from
+        before it was disabled.
+      </p>
+      <div class="sm:shrink-0">{{ ui.reenable(client, csrf_token, next="/shovelers/" ~ client.client_id) }}</div>
+    </div>
+  {% endif %}
+
   {% if status != "healthy" %}
     {%- if status == "no-packets" -%}
       {%- set cls = "border-amber-200 bg-amber-50 text-amber-900" -%}
@@ -207,15 +220,14 @@
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <p class="max-w-prose text-sm text-slate-600">
         {%- if client.status == "disabled" -%}
-          Disabled {{ ui.disabled_reason(client.disabled_reason) }}: it gets no tokens.
-          Re-enable it to let it in again with its existing key, or delete it and its
-          health reports.
+          Delete it and its health reports to forget it entirely. This cannot be
+          undone; the shoveler would have to register again.
         {%- else -%}
           Disable it to stop it getting tokens, for example if its host is retired or
           its key may have leaked. You can re-enable it later.
         {%- endif -%}
       </p>
-      <div class="sm:shrink-0">{{ ui.shoveler_actions(client, csrf_token, next="/shovelers/" ~ client.client_id) }}</div>
+      <div class="sm:shrink-0">{{ ui.shoveler_actions(client, csrf_token, next="/shovelers/" ~ client.client_id, enable=false) }}</div>
     </div>
   {% endcall %}
 </div>
