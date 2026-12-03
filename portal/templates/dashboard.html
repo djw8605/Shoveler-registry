@@ -6,7 +6,7 @@
 <div class="space-y-6">
   <div>
     <h1 class="text-xl font-semibold tracking-tight text-slate-900">Shovelers</h1>
-    <p class="mt-1 text-sm text-slate-500">
+    <p class="mt-1 max-w-prose text-sm text-slate-500">
       Shovelers register themselves and wait here for approval. To let one in without
       a separate approval, create a registration token for it instead. Either way it
       registers its own key; no secret is ever shared.
@@ -17,46 +17,21 @@
     {% for s in known_sites %}<option value="{{ s }}"></option>{% endfor %}
   </datalist>
 
-  {% if pending %}
-    {% call ui.card(title="Awaiting approval (" ~ pending|length ~ ")") %}
-      {{ ui.pending_table(pending, csrf_token) }}
-    {% endcall %}
-  {% endif %}
-
-  {% if rejected %}
-    {% call ui.card(title="Rejected (" ~ rejected|length ~ ")") %}
-      <p class="mb-3 text-sm text-slate-600">
-        These keys stay refused, however often they register. Delete one to let it
-        register again and wait for approval.
+  {# Always shown, so "nothing waiting" is said rather than left to absence. #}
+  {% call ui.card(title="Awaiting approval (" ~ pending|length ~ ")" if pending else "Awaiting approval") %}
+    {% if pending %}
+      <p class="mb-4 max-w-prose text-sm text-slate-600">
+        Approve only a shoveler you recognise: its <code class="font-mono text-xs">client_id</code>
+        appears in its log ("registration complete, client_id: …"). Block key refuses
+        that key for good; Forget removes the request, and the shoveler may register again.
       </p>
-      <div class="relative overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead>
-            <tr class="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <th class="py-2 pr-4">client_id</th>
-              <th class="py-2 pr-4">Name</th>
-              <th class="py-2 pr-4">Key</th>
-              <th class="py-2 pr-4">From</th>
-              <th class="py-2 pr-4">Registered</th>
-              <th class="py-2 pr-4"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            {% for p in rejected %}
-              <tr>
-                <td class="py-3 pr-4 font-mono text-xs text-slate-900">{{ p.client_id }}</td>
-                <td class="py-3 pr-4 text-slate-600">{{ p.client_name or "—" }}</td>
-                <td class="py-3 pr-4 font-mono text-xs text-slate-500" title="RFC 7638 key thumbprint">{{ p.thumbprint }}…</td>
-                <td class="py-3 pr-4 font-mono text-xs text-slate-500">{{ p.registered_ip or "—" }}</td>
-                <td class="py-3 pr-4 text-slate-600">{{ p.created_at[:16] | replace("T", " ") }}</td>
-                <td class="py-3 pr-4"><div class="flex justify-end">{{ ui.delete_pending(p, csrf_token) }}</div></td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endcall %}
-  {% endif %}
+      {{ ui.pending_list(pending, csrf_token) }}
+    {% else %}
+      <p class="text-sm text-slate-500">
+        Nothing awaiting approval. A shoveler that registers without a token appears here.
+      </p>
+    {% endif %}
+  {% endcall %}
 
   {% if fleet %}
     {% call ui.card(title="Health", aside="Updated " ~ updated) %}
@@ -87,20 +62,23 @@
           </thead>
           <tbody class="divide-y divide-slate-100">
             {% for h in fleet %}
-              <tr class="align-top">
+              {# The whole row opens the shoveler (.row-link). The host and the
+                 summary sit above it so they can be selected and copied. #}
+              <tr class="row-link align-top">
                 <td class="py-3 pr-4">{{ ui.health_badge(h.health) }}</td>
                 <td class="py-3 pr-4">
-                  <a href="/shovelers/{{ h.client_id }}" class="font-medium text-slate-900 underline-offset-2 hover:text-indigo-600 hover:underline">{{ h.site }}</a>
-                  <div class="text-xs text-slate-500">{{ h.host }}</div>
+                  <a href="/shovelers/{{ h.client_id }}" class="link">{{ h.site }}</a>
+                  <div class="relative z-10 w-fit cursor-text text-xs text-slate-500">{{ h.host }}</div>
                   {% if h.health.status not in ("healthy", "no-reports") %}
-                    <p class="mt-1 max-w-md text-xs {{ ui.health_text(h.health.status) }}">{{ h.health.summary }}</p>
+                    <p class="relative z-10 mt-1 max-w-md cursor-text text-pretty text-xs {{ ui.health_text(h.health.status) }}">{{ h.health.summary }}</p>
                   {% endif %}
                 </td>
                 <td class="hidden py-3 pr-4 text-right tabular-nums text-slate-900 sm:table-cell">
                   {{- ui.rate(none if h.stale else h.rates.received) -}}
                 </td>
                 <td class="hidden py-3 pr-4 md:table-cell">
-                  {% if h.runs %}{{ ui.tracker_strip(h.runs, h.blocks | length, h.described) }}{% endif %}
+                  {# Above the row's link, so each run's tooltip still shows. #}
+                  {% if h.runs %}<div class="relative z-10 w-fit cursor-default">{{ ui.tracker_strip(h.runs, h.blocks | length, h.described) }}</div>{% endif %}
                 </td>
                 <td class="hidden py-3 pr-4 text-right tabular-nums text-slate-600 sm:table-cell">
                   {{- ui.count(none if h.stale else h.queue) -}}
@@ -113,12 +91,14 @@
       </div>
       {% if disabled_count %}
         <p class="mt-3 text-xs text-slate-500">
-          {{ disabled_count }} disabled shoveler{{ "s" if disabled_count != 1 }} not shown.
+          {{ disabled_count }} disabled shoveler{{ "s" if disabled_count != 1 }} not shown;
+          <a href="#registered" class="link">see Registered shovelers</a>.
         </p>
       {% endif %}
     {% endcall %}
   {% endif %}
 
+  <div id="registered" class="scroll-mt-6">
   {% call ui.card(title="Registered shovelers") %}
     {% if clients %}
       <div class="relative overflow-x-auto">
@@ -126,50 +106,29 @@
           <thead>
             <tr class="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <th class="py-2 pr-4">Site</th>
-              <th class="py-2 pr-4">client_id</th>
-              <th class="py-2 pr-4">Name</th>
-              <th class="py-2 pr-4">Key</th>
+              <th class="py-2 pr-4">Client ID</th>
               <th class="py-2 pr-4">Approved by</th>
               <th class="py-2 pr-4">Status</th>
               <th class="py-2 pr-4">Created</th>
               <th class="py-2 pr-4">Last used</th>
-              <th class="py-2 pr-4"><span class="sr-only">Actions</span></th>
+              <th class="py-2"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             {% for c in clients %}
               <tr>
-                <td class="py-3 pr-4 font-medium text-slate-900">{{ c.site }}</td>
-                <td class="py-3 pr-4 font-mono text-xs"><a href="/shovelers/{{ c.client_id }}" class="text-slate-900 hover:text-indigo-600">{{ c.client_id }}</a></td>
-                <td class="py-3 pr-4 text-slate-600">{{ c.client_name or "—" }}</td>
-                <td class="py-3 pr-4 font-mono text-xs text-slate-500" title="RFC 7638 key thumbprint">{{ c.thumbprint }}…</td>
+                <td class="py-3 pr-4"><a href="/shovelers/{{ c.client_id }}" class="link">{{ c.site }}</a></td>
+                <td class="whitespace-nowrap py-3 pr-4 font-mono text-xs text-slate-900">{{ c.client_id }}</td>
                 <td class="py-3 pr-4 text-slate-600">{{ c.owner_email or "—" }}</td>
-                <td class="py-3 pr-4">
+                <td class="whitespace-nowrap py-3 pr-4">
                   {{ ui.badge(c.status) }}
                   {% if c.disabled_reason %}
-                    <span class="ml-1 text-xs text-slate-500">({{ c.disabled_reason }})</span>
+                    <span class="ml-1 text-xs text-slate-500">{{ ui.disabled_reason(c.disabled_reason) }}</span>
                   {% endif %}
                 </td>
-                <td class="py-3 pr-4 text-slate-600">{{ c.created_at[:10] }}</td>
-                <td class="py-3 pr-4 text-slate-600">{{ c.last_used_at[:16] | replace("T", " ") if c.last_used_at else "—" }}</td>
-                <td class="py-3 pr-4">
-                  <div class="flex justify-end gap-2">
-                    {% if c.status != "disabled" %}
-                    <form method="post" action="/credentials/{{ c.client_id }}/disable"
-                          onsubmit="return confirm('Disable {{ c.client_id }} ({{ c.site }})? The shoveler will stop getting tokens.');">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                      {{ ui.button("Disable", "submit", "danger") }}
-                    </form>
-                    {% else %}
-                    <form method="post" action="/credentials/{{ c.client_id }}/enable"
-                          onsubmit="return confirm('Re-enable {{ c.client_id }}? The shoveler can get tokens again with its existing key.');">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                      {{ ui.button("Re-enable", "submit", "secondary", "whitespace-nowrap") }}
-                    </form>
-                    {{ ui.delete_shoveler(c, csrf_token) }}
-                    {% endif %}
-                  </div>
-                </td>
+                <td class="whitespace-nowrap py-3 pr-4 tabular-nums text-slate-600">{{ c.created_at[:10] }}</td>
+                <td class="whitespace-nowrap py-3 pr-4 tabular-nums text-slate-600">{{ c.last_used_at[:16] | replace("T", " ") if c.last_used_at else "—" }}</td>
+                <td class="py-3"><div class="flex justify-end">{{ ui.shoveler_actions(c, csrf_token) }}</div></td>
               </tr>
             {% endfor %}
           </tbody>
@@ -179,13 +138,14 @@
       <p class="text-sm text-slate-500">No shovelers registered yet.</p>
     {% endif %}
   {% endcall %}
+  </div>
 
   {% call ui.card(title="Registration tokens") %}
-    <form method="post" action="/registration-tokens" class="mb-4 flex items-center gap-2">
+    <form method="post" action="/registration-tokens" class="mb-4 flex flex-wrap items-center gap-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="text" name="site" required maxlength="100" placeholder="site"
-             aria-label="Site" list="known-sites"
-             class="w-40 rounded-md border-slate-300 py-1.5 text-sm" />
+      <input type="text" name="site" required maxlength="100" placeholder="Site label"
+             aria-label="Site for the new token" list="known-sites"
+             class="min-h-11 w-40 rounded-md border-slate-300 py-1.5 text-sm sm:min-h-9" />
       {{ ui.button("Create registration token", "submit", "primary") }}
     </form>
 
@@ -199,30 +159,30 @@
               <th class="py-2 pr-4">Expires</th>
               <th class="py-2 pr-4">Created by</th>
               <th class="py-2 pr-4">Status</th>
-              <th class="py-2 pr-4"><span class="sr-only">Actions</span></th>
+              <th class="py-2"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             {% for t in reg_tokens %}
               <tr>
                 <td class="py-3 pr-4 font-medium text-slate-900">{{ t.site }}</td>
-                <td class="py-3 pr-4 text-slate-600">{{ t.created_at[:16] | replace("T", " ") }}</td>
-                <td class="py-3 pr-4 text-slate-600">{{ t.expires_at[:16] | replace("T", " ") }}</td>
+                <td class="whitespace-nowrap py-3 pr-4 tabular-nums text-slate-600">{{ t.created_at[:16] | replace("T", " ") }}</td>
+                <td class="whitespace-nowrap py-3 pr-4 tabular-nums text-slate-600">{{ t.expires_at[:16] | replace("T", " ") }}</td>
                 <td class="py-3 pr-4 text-slate-600">{{ t.owner_email or "—" }}</td>
-                <td class="py-3 pr-4">
+                <td class="whitespace-nowrap py-3 pr-4">
                   {{ ui.badge(t.status) }}
                   {% if t.client_id %}
                     <span class="ml-1 font-mono text-xs text-slate-500">&rarr; {{ t.client_id }}</span>
                   {% endif %}
                 </td>
-                <td class="py-3 pr-4">
+                <td class="py-3">
                   <div class="flex justify-end">
                     {% if t.status == "unused" %}
-                    <form method="post" action="/registration-tokens/{{ t.token_hash }}/revoke"
-                          onsubmit="return confirm('Revoke this registration token? A shoveler that has not registered with it yet no longer can.');">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                      {{ ui.button("Revoke", "submit", "danger") }}
-                    </form>
+                      {% call ui.confirm_form("/registration-tokens/" ~ t.token_hash ~ "/revoke",
+                           "Revoke the registration token for " ~ t.site ~ "? A shoveler that has not registered with it yet no longer can.",
+                           csrf_token) %}
+                        {{ ui.button("Revoke", "submit", "secondary", sr="token for " ~ t.site) }}
+                      {% endcall %}
                     {% endif %}
                   </div>
                 </td>
@@ -235,5 +195,15 @@
       <p class="text-sm text-slate-500">No registration tokens yet.</p>
     {% endif %}
   {% endcall %}
+
+  {% if rejected %}
+    {% call ui.card(title="Blocked keys (" ~ rejected|length ~ ")") %}
+      <p class="mb-4 max-w-prose text-sm text-slate-600">
+        These keys stay refused, however often they register. Forget one to unblock it:
+        if it registers again it will wait for approval.
+      </p>
+      {{ ui.blocked_list(rejected, csrf_token) }}
+    {% endcall %}
+  {% endif %}
 </div>
 {% endblock %}

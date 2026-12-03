@@ -100,7 +100,8 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   only AFTER their assertion verifies, are kept out of the client list and
   idle-expiry, and are capped and purged. An admin approves one and types its
   site label; `owner_*` records that admin (or the token's creator).
-- **Reject vs delete.** Reject keeps the row as `pending = 1, disabled = 1,
+- **Reject vs delete** (the UI says **Block key** and **Forget**; "Delete"
+  is only the irreversible deletion of a shoveler). Reject keeps the row as `pending = 1, disabled = 1,
   disabled_reason = 'rejected'` (`db.REJECTED`), so a retry with the same key
   gets it back from `/register` and `invalid_client` from `/token`; it is out
   of the pending cap and never purged. Delete (`db.delete_pending_client`)
@@ -108,8 +109,11 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   DISABLED approved shoveler can be deleted (`db.delete_disabled_client`); its
   reports go with it (`ON DELETE CASCADE`).
 - **Browser POSTs are CSRF-protected.** Every form includes the per-session
-  `csrf_token`; handlers call `_check_csrf`. Destructive actions also confirm
-  via a JS `confirm()` in the template. New POST routes must do the same.
+  `csrf_token`; handlers call `_check_csrf`. Actions that stop or remove
+  something also ask first, via the `confirm_form` macro: the question goes in
+  `data-confirm` (an escaped attribute), never spliced into a JS string, where
+  a quote in a site label would skip the question or run as script. New POST
+  routes must do the same.
 - **Authorization:** one check, `authz.is_admin`. Admins are members of
   `ADMIN_GROUP` (COmanage, via CILogon's `isMemberOf`, captured into the
   session at login) OR CILogon subs listed in `ADMIN_SUBS` (exact match; a
@@ -136,7 +140,8 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   `portal/static/vendor/uPlot.iife.min.js` (`npm run build:js`); uPlot's CSS is
   `@import`ed into `assets/app.css`. After editing templates, the
   build re-scans `portal/templates/**/*.html` and purges unused classes.
-- Reuse `templates/macros.html` (`button`, `card`, `badge`, `flash`, and for
+- Reuse `templates/macros.html` (`button`, `confirm_form`, `card`, `badge`,
+  `flash`, `pending_list`, `blocked_list`, `shoveler_actions`, and for
   health `health_badge`, `health_text`, `rate`, `count`, `state_block`,
   `tracker`, `tracker_strip`, `tracker_legend`, `tracker_changes`) instead of
   copy-pasting long utility-class strings. The base template links the compiled
@@ -147,7 +152,13 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   strip): green healthy, amber no packets, red not publishing, hollow red not
   reporting; "no packets" and "no data" blocks are half height so states
   differ by shape too. Red is only for states, so the charts never use it.
-  Show times in UTC. Rules that style uPlot's own markup go outside any
+  Show times in UTC. Registration and token badges stay neutral (slate,
+  indigo for an unused token), never the health hues.
+- Buttons by consequence (`button` variants): `primary` the page's action,
+  `secondary` routine or easily undone, `caution` (red text, white) stops
+  something reversibly, `danger` (filled red) only for what cannot be undone.
+  Pass `sr=` to name the row for screen readers. Links use `.link`; a table
+  row that opens a page uses `.row-link`. Rules that style uPlot's own markup go outside any
   `@layer` in `assets/app.css`, or Tailwind purges them.
 
 ## Testing notes

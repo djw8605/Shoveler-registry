@@ -5,7 +5,7 @@
 <div class="mx-auto max-w-3xl space-y-6">
   <div class="rounded-lg border-2 border-amber-300 bg-amber-50 px-5 py-4">
     <h1 class="text-lg font-semibold text-amber-900">Registration token created — copy it now</h1>
-    <p class="mt-1 text-sm text-amber-800">
+    <p class="mt-1 max-w-prose text-sm text-amber-800">
       This is the <strong>only</strong> time the token will be shown; we store only a
       hash. It registers <strong>one</strong> shoveler for <strong>{{ site }}</strong> and
       expires at {{ expires_at[:16] | replace("T", " ") }} UTC. If you lose it, revoke it
@@ -16,12 +16,12 @@
   {% call ui.card(title="Registration token for " ~ site) %}
     <div class="flex items-center gap-2">
       <code id="token" class="flex-1 break-all rounded bg-slate-100 px-3 py-2 font-mono text-sm text-slate-900">{{ token }}</code>
-      {{ ui.button("Copy", "button", "secondary", extra="js-copy") }}
+      {{ ui.button("Copy", "button", "primary", extra="js-copy", sr="token") }}
     </div>
   {% endcall %}
 
   {% call ui.card(title="1. Save the token on the shoveler host") %}
-    <p class="mb-3 text-sm text-slate-600">
+    <p class="mb-3 max-w-prose text-sm text-slate-600">
       Write it to <code class="font-mono text-xs">{{ token_file }}</code>, readable only by the
       <code class="font-mono text-xs">{{ shoveler_user }}</code> user the shoveler runs as
       (mode 0600); the shoveler's packages create that directory for it. Run this, paste
@@ -30,14 +30,14 @@
     <div class="flex items-start gap-2">
       <pre class="flex-1 overflow-x-auto rounded bg-slate-900 px-4 py-3 font-mono text-xs leading-5 text-slate-100">sudo sh -c 'umask 077; cat > {{ token_file }}'
 sudo chown {{ shoveler_user }}: {{ token_file }}</pre>
-      {{ ui.button("Copy", "button", "secondary", extra="js-copy") }}
+      {{ ui.button("Copy", "button", "secondary", extra="js-copy", sr="commands") }}
     </div>
   {% endcall %}
 
   {% call ui.card(title="2. Configure the shoveler") %}
     <div class="flex items-start gap-2">
       <pre id="snippet" class="flex-1 overflow-x-auto rounded bg-slate-900 px-4 py-3 font-mono text-xs leading-5 text-slate-100">{{ snippet }}</pre>
-      {{ ui.button("Copy", "button", "secondary", extra="js-copy") }}
+      {{ ui.button("Copy", "button", "secondary", extra="js-copy", sr="configuration") }}
     </div>
     <ul class="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
       <li>
@@ -63,22 +63,47 @@ sudo chown {{ shoveler_user }}: {{ token_file }}</pre>
   {% endcall %}
 
   <div>
-    <a href="/dashboard" class="text-sm font-medium text-indigo-600 hover:text-indigo-500">&larr; Back to dashboard</a>
+    <a href="/dashboard" class="link text-sm">&larr; Back to dashboard</a>
   </div>
 </div>
 
+<p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+
 <script>
   // Copy-to-clipboard: each .js-copy button copies the sibling code/pre block.
+  // Where the clipboard is refused (plain http, a denied permission), select
+  // the text instead and say how to copy it, so the one chance isn't lost.
+  (function () {
+  "use strict";
+  var status = document.getElementById("copy-status");
+  var mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  function say(btn, label, message) {
+    var original = btn.dataset.label || (btn.dataset.label = btn.firstChild.textContent);
+    btn.firstChild.textContent = label;
+    status.textContent = message;
+    setTimeout(function () { btn.firstChild.textContent = original; }, 2500);
+  }
+  function select(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
   document.querySelectorAll(".js-copy").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var target = btn.previousElementSibling;
-      var text = target ? target.textContent : "";
-      navigator.clipboard.writeText(text).then(function () {
-        var original = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(function () { btn.textContent = original; }, 1500);
-      });
+      var fallback = function () {
+        select(target);
+        var keys = mac ? "Cmd-C" : "Ctrl-C";
+        say(btn, "Press " + keys, "Couldn't copy automatically; the text is selected, press " + keys + ".");
+      };
+      if (!navigator.clipboard) return fallback();
+      navigator.clipboard.writeText(target.textContent).then(function () {
+        say(btn, "Copied", "Copied to the clipboard.");
+      }, fallback);
     });
   });
+  })();
 </script>
 {% endblock %}

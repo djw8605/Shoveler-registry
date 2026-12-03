@@ -51,17 +51,20 @@ def test_dashboard_lists_everything(client, settings, monkeypatch):
     assert "Awaiting approval (1)" in page
     assert "shoveler-pend1" in page and "shoveler@xrd9.unl.edu" in page and "192.0.2.7" in page
     assert "shoveler-neb1" in page and "shoveler-wis1" in page and "alice@unl.edu" in page
-    # Name and a shortened key thumbprint for each shoveler.
-    assert ">shoveler<" in page and kid_for(shared_key())[:12] in page
+    # The pending one shows how long it has waited and a shortened key
+    # thumbprint; each approved one its host in the Health table.
+    assert "Registered" in page and " ago</time>" in page
+    assert kid_for(shared_key())[:12] in page and ">shoveler</div>" in page
     # Seed tokens show as used, with the client they created.
     assert ">used<" in page and "&rarr; shoveler-neb1" in page
     # Known sites are offered when typing a site label.
     assert '<option value="nebraska">' in page and '<option value="wisconsin">' in page
 
 
-def test_no_pending_card_when_none_pending(client, settings, monkeypatch):
+def test_pending_card_says_when_nothing_waits(client, settings, monkeypatch):
     _as_admin(monkeypatch)
-    assert "Awaiting approval" not in client.get("/dashboard").text
+    page = client.get("/dashboard").text
+    assert "Awaiting approval (" not in page and "Nothing awaiting approval." in page
 
 
 def test_approve_labels_site_and_records_approver(client, settings, monkeypatch):
@@ -104,8 +107,8 @@ def test_reject_keeps_the_key_refused(client, settings, monkeypatch):
     _as_admin(monkeypatch)
     csrf = _csrf(client)
     resp = client.post("/pending/shoveler-pend1/reject", data={"csrf_token": csrf})
-    assert "Rejected shoveler-pend1." in resp.text
-    assert "Awaiting approval" not in resp.text and "Rejected (1)" in resp.text
+    assert "Blocked the key of shoveler-pend1." in resp.text
+    assert "Nothing awaiting approval." in resp.text and "Blocked keys (1)" in resp.text
     assert "/pending/shoveler-pend1/delete" in resp.text
     row = _client(settings, "shoveler-pend1")
     assert (row["pending"], row["disabled"], row["disabled_reason"]) == (1, 1, "rejected")
@@ -114,7 +117,7 @@ def test_reject_keeps_the_key_refused(client, settings, monkeypatch):
     # a new pending one, and it can't be approved or rejected again.
     again = client.post("/register", json=registration_body(key))
     assert again.json()["client_id"] == "shoveler-pend1"
-    assert "Awaiting approval" not in client.get("/dashboard").text
+    assert "Nothing awaiting approval." in client.get("/dashboard").text
     resp = client.post("/pending/shoveler-pend1/approve", data={"site": "nebraska", "csrf_token": csrf})
     assert "That shoveler is no longer pending." in resp.text
     resp = client.post("/pending/shoveler-pend1/reject", data={"csrf_token": csrf})
@@ -128,14 +131,14 @@ def test_delete_pending_or_rejected_registration(client, settings, monkeypatch):
     _as_admin(monkeypatch)
     csrf = _csrf(client)
     resp = client.post("/pending/shoveler-pend1/delete", data={"csrf_token": csrf})
-    assert "Deleted the registration of shoveler-pend1." in resp.text
+    assert "Forgot shoveler-pend1; it may register again." in resp.text
     assert _client(settings, "shoveler-pend1") is None
 
     client.post("/pending/shoveler-pend2/reject", data={"csrf_token": csrf})
     resp = client.post("/pending/shoveler-pend2/delete", data={"csrf_token": csrf})
-    assert "Deleted the registration of shoveler-pend2." in resp.text
+    assert "Forgot shoveler-pend2; it may register again." in resp.text
     assert _client(settings, "shoveler-pend2") is None
-    assert "Rejected (" not in resp.text
+    assert "Blocked keys (" not in resp.text
     # Forgotten: the same key registers afresh and waits for approval again.
     new_id = client.post("/register", json=registration_body(key)).json()["client_id"]
     assert new_id != "shoveler-pend2" and _client(settings, new_id)["disabled"] == 0
@@ -172,6 +175,29 @@ def test_only_a_disabled_shoveler_can_be_deleted(client, settings, monkeypatch):
         assert db.latest_report(conn, "shoveler-neb1") is None
     finally:
         conn.close()
+
+
+def test_confirm_questions_survive_quotes_in_a_site(client, settings, monkeypatch):
+    # The question is an escaped attribute, never spliced into a JS string:
+    # a quote in an admin-typed site must not break the handler (the form
+    # would then submit without asking) or run as script.
+    site = "St. Mary's'); alert(1); ('"
+    seed_client(settings, "shoveler-neb1", site=site)
+    seed_client(settings, "shoveler-off", site=site, key=new_key())
+    conn = db.connect(settings.db_path)
+    try:
+        db.disable_client(conn, "shoveler-off", "disabled-by-admin")
+    finally:
+        conn.close()
+    _as_admin(monkeypatch)
+    pages = [client.get(p).text for p in
+             ("/dashboard", "/shovelers/shoveler-neb1", "/shovelers/shoveler-off")]
+    for page in pages:
+        assert "confirm('" not in page
+        handlers = re.findall(r'onsubmit="([^"]*)"', page)
+        assert handlers and all("St. Mary" not in h for h in handlers)
+    assert 'data-confirm="Disable shoveler-neb1 (St. Mary&#39;s&#39;); alert(1); (&#39;)?' in pages[0]
+    assert 'data-confirm="Delete shoveler-off (St. Mary&#39;s' in pages[2]
 
 
 def test_disable_and_reenable_any_shoveler(client, settings, monkeypatch):
@@ -266,7 +292,7 @@ def _traffic(settings, client_id, *, minutes=30, per_min=600, published=True, qu
 def _health_rows(page):
     """(status label, site) per Health-card row, in display order."""
     card = page.split(">Health<", 1)[1].split("Registered shovelers", 1)[0]
-    return re.findall(r'</span>([A-Z][a-z ]+)\s*</span>.*?class="font-medium[^>]*>([^<]+)</a>',
+    return re.findall(r'</span>([A-Z][a-z ]+)\s*</span>.*?<a href="/shovelers/[^>]*>([^<]+)</a>',
                       card, re.S)
 
 
@@ -294,7 +320,7 @@ def test_dashboard_health_card(client, settings, monkeypatch):
         ("Healthy", "nebraska"),
         ("No reports", "fnal"),
     ]
-    assert "1 disabled shoveler not shown." in page
+    assert "1 disabled shoveler not shown;" in page
     # The why and since when, in the row (not only in a tooltip).
     assert "Nothing published since " in page and "No packets received since " in page
     assert "4,321" in page                      # the stuck one's queue
