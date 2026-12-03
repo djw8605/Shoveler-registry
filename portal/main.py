@@ -351,7 +351,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         finally:
             conn.close()
         if ok:
-            _flash(request.session, f"Rejected {client_id}.", "info")
+            _flash(request.session, f"Blocked the key of {client_id}.", "info")
         else:
             _flash(request.session, "That shoveler is no longer pending.", "error")
         return RedirectResponse("/dashboard", status_code=303)
@@ -369,7 +369,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         finally:
             conn.close()
         if ok:
-            _flash(request.session, f"Deleted the registration of {client_id}.", "info")
+            _flash(request.session, f"Forgot {client_id}; it may register again.", "info")
         else:
             _flash(request.session, "That shoveler is no longer pending.", "error")
         return RedirectResponse("/dashboard", status_code=303)
@@ -711,6 +711,8 @@ def _pending_view(row) -> dict:
         "thumbprint": row["key_thumbprint"][:12],
         "registered_ip": row["registered_ip"],
         "created_at": row["created_at"],
+        # How long it has waited, to check against when its shoveler started.
+        "registered_ago": health.ago(datetime.now(timezone.utc) - db.parse_ts(row["created_at"])),
     }
 
 

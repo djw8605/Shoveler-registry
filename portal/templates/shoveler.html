@@ -35,12 +35,11 @@
 <div class="space-y-6">
   <div>
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <a href="/dashboard" class="text-sm font-medium text-indigo-600 underline-offset-2 hover:text-indigo-500 hover:underline">&larr; All shovelers</a>
+      <a href="/dashboard" class="link text-sm">&larr; All shovelers</a>
       <p class="flex items-baseline gap-2 text-xs text-slate-500">
         Updated {{ updated }}
         {# Health changes by the minute; refresh.js reloads the page, pausably. #}
-        <button type="button" data-refresh="60" hidden
-                class="rounded-sm font-medium text-indigo-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2">Pause auto-refresh</button>
+        <button type="button" data-refresh="60" hidden class="link rounded-sm focusable">Pause auto-refresh</button>
       </p>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -58,24 +57,6 @@
           {%- endif -%}
         </p>
       </div>
-      {% if client.status != "disabled" %}
-        <form method="post" action="/credentials/{{ client.client_id }}/disable"
-              onsubmit="return confirm('Disable {{ client.client_id }} ({{ client.site }})? The shoveler will stop getting tokens.');">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="next" value="/shovelers/{{ client.client_id }}" />
-          {{ ui.button("Disable", "submit", "danger") }}
-        </form>
-      {% else %}
-        <div class="flex gap-2">
-          <form method="post" action="/credentials/{{ client.client_id }}/enable"
-                onsubmit="return confirm('Re-enable {{ client.client_id }}? The shoveler can get tokens again with its existing key.');">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <input type="hidden" name="next" value="/shovelers/{{ client.client_id }}" />
-            {{ ui.button("Re-enable", "submit", "secondary") }}
-          </form>
-          {{ ui.delete_shoveler(client, csrf_token) }}
-        </div>
-      {% endif %}
     </div>
     <p class="mt-1 text-sm text-slate-600">
       {{ shoveler.host }} · <span class="font-mono text-xs">{{ client.client_id }}</span>
@@ -142,7 +123,9 @@
 
   {% if latest %}
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-sm font-semibold text-slate-900">Charts <span class="font-normal text-slate-500">· drag across a chart to zoom, double-click to reset</span></h2>
+      <h2 class="text-balance text-sm font-semibold text-slate-900">Charts
+        {#- Pointer gestures; a touch screen has neither. #}
+        <span class="font-normal text-slate-500 [@media(hover:none)]:hidden">· drag across a chart to zoom, double-click to reset</span></h2>
       <nav class="inline-flex rounded-md bg-slate-100 p-0.5 text-sm" aria-label="Chart range">
         {% for h in ranges %}
           <a href="?hours={{ h }}" {% if h == chart_hours %}aria-current="true"{% endif %}
@@ -166,7 +149,7 @@
       {% endcall %}
     </div>
 
-    <details class="group rounded-lg border border-slate-200 bg-white shadow-sm">
+    <details id="hourly" class="group rounded-lg border border-slate-200 bg-white shadow-sm">
       <summary class="cursor-pointer select-none px-5 py-3 text-sm font-semibold text-slate-900">Hourly figures, last {{ chart_hours }} hours (UTC)</summary>
       <div class="relative overflow-x-auto border-t border-slate-200 px-5 py-3">
         <table class="min-w-full text-sm tabular-nums">
@@ -217,6 +200,23 @@
         </div>
       {% endfor %}
     </dl>
+  {% endcall %}
+
+  {# Managing access is rare, so it sits last and quiet, not beside the name. #}
+  {% call ui.card(title="Access") %}
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <p class="max-w-prose text-sm text-slate-600">
+        {%- if client.status == "disabled" -%}
+          Disabled {{ ui.disabled_reason(client.disabled_reason) }}: it gets no tokens.
+          Re-enable it to let it in again with its existing key, or delete it and its
+          health reports.
+        {%- else -%}
+          Disable it to stop it getting tokens, for example if its host is retired or
+          its key may have leaked. You can re-enable it later.
+        {%- endif -%}
+      </p>
+      <div class="sm:shrink-0">{{ ui.shoveler_actions(client, csrf_token, next="/shovelers/" ~ client.client_id) }}</div>
+    </div>
   {% endcall %}
 </div>
 {% endblock %}

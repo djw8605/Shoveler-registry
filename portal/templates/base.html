@@ -14,7 +14,7 @@
       {% if user %}
         <div class="flex items-center gap-4 text-sm">
           <span class="text-slate-500">{{ user.email or user.sub }}</span>
-          <a href="/auth/logout" class="font-medium text-indigo-600 hover:text-indigo-500">Log out</a>
+          <a href="/auth/logout" class="link">Log out</a>
         </div>
       {% endif %}
     </div>

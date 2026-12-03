@@ -76,6 +76,15 @@
           return vals.map(compact);
         } }),
       ],
+      // Mark the page zoomed while the time axis is narrower than the data,
+      // so refresh.js holds the reload until the reader double-clicks out.
+      hooks: { setScale: [function (u, key) {
+        if (key !== "x" || !data.t.length) return;
+        var x = u.scales.x;
+        var zoomed = x.min > data.t[0] || x.max < data.t[data.t.length - 1];
+        if (zoomed) document.documentElement.dataset.zoomed = "1";
+        else delete document.documentElement.dataset.zoomed;
+      }] },
       series: [{ value: hovered(function (ts) { return stamp(utc(ts)); }) }]
         .concat(def.series.map(function (d) {
           return { label: d.label, stroke: d.stroke, fill: d.fill, width: 1.5,
