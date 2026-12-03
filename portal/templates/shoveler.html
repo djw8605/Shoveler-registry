@@ -32,21 +32,24 @@
 
 {% block content %}
 {% set status = shoveler.health.status %}
+{# A disabled shoveler's reports are refused, so it has no current health:
+   its badge and alert would describe the past as if it were now. #}
+{% set disabled = client.status == "disabled" %}
 <div class="space-y-6">
   <div>
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <a href="/dashboard" class="link text-sm">&larr; All shovelers</a>
+      <a href="/dashboard" class="link tap text-sm">&larr; All shovelers</a>
       <p class="flex items-baseline gap-2 text-xs text-slate-500">
         Updated {{ updated }}
-        {# Health changes by the minute; refresh.js reloads the page, pausably. #}
-        <button type="button" data-refresh="60" hidden class="link rounded-sm focusable">Pause auto-refresh</button>
+        {# Health changes by the minute; refresh.js reloads the page, pausably.
+           A disabled shoveler's page doesn't change, so it stays put. #}
+        {% if not disabled %}<button type="button" data-refresh="60" hidden class="link tap rounded-sm focusable">Pause auto-refresh</button>{% endif %}
       </p>
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-xl font-semibold tracking-tight text-slate-900">{{ shoveler.site }}</h1>
-        {{ ui.health_badge(shoveler.health) }}
-        {% if client.status == "disabled" %}{{ ui.badge("disabled") }}{% endif %}
+        {% if disabled %}{{ ui.badge("disabled") }}{% else %}{{ ui.health_badge(shoveler.health) }}{% endif %}
         {# How fresh the page's figures are, at a glance; refresh.js keeps it current. #}
         <p class="text-sm text-slate-600">
           {%- if latest -%}
@@ -67,7 +70,7 @@
 
   {# A disabled shoveler's health is frozen at its last report, so say so
      first, with the way back. Dashed and neutral, like its badge. #}
-  {% if client.status == "disabled" %}
+  {% if disabled %}
     <div class="flex flex-col gap-3 rounded-md border border-dashed border-slate-400 bg-white px-4 py-3 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:gap-6" role="status">
       <p class="max-w-prose">
         <span class="font-medium text-slate-900">Disabled {{ ui.disabled_reason(client.disabled_reason) }}.</span>
@@ -78,7 +81,7 @@
     </div>
   {% endif %}
 
-  {% if status != "healthy" %}
+  {% if status != "healthy" and not disabled %}
     {%- if status == "no-packets" -%}
       {%- set cls = "border-amber-200 bg-amber-50 text-amber-900" -%}
     {%- elif status == "no-reports" -%}
@@ -142,7 +145,7 @@
       <nav class="inline-flex rounded-md bg-slate-100 p-0.5 text-sm" aria-label="Chart range">
         {% for h in ranges %}
           <a href="?hours={{ h }}" {% if h == chart_hours %}aria-current="true"{% endif %}
-             class="rounded px-3 py-1 font-medium {{ 'bg-white text-slate-900 shadow-sm' if h == chart_hours else 'text-slate-600 hover:text-slate-900' }}">Last {{ h }} h</a>
+             class="tap rounded px-3 py-1 font-medium {{ 'bg-white text-slate-900 shadow-sm' if h == chart_hours else 'text-slate-600 hover:text-slate-900' }}">Last {{ h }} h</a>
         {% endfor %}
       </nav>
     </div>
@@ -219,7 +222,7 @@
   {% call ui.card(title="Access") %}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <p class="max-w-prose text-sm text-slate-600">
-        {%- if client.status == "disabled" -%}
+        {%- if disabled -%}
           Delete it and its health reports to forget it entirely. This cannot be
           undone; the shoveler would have to register again.
         {%- else -%}

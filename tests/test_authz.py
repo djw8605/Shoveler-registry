@@ -67,7 +67,7 @@ def test_shoveler_page_is_for_admins_only(client, settings, monkeypatch):
 def test_admin_sees_dashboard(client, settings, monkeypatch):
     _login(monkeypatch, ADMIN_GROUPS)
     resp = client.get("/dashboard")
-    assert "Registered shovelers" in resp.text and "Not authorized" not in resp.text
+    assert "Awaiting approval" in resp.text and "Not authorized" not in resp.text
 
 
 def _state(settings):
@@ -160,7 +160,7 @@ def test_allow_listed_sub_is_admin_without_groups(settings, monkeypatch):
     client = TestClient(create_app(allowed), base_url="https://testserver")
     _login_as(monkeypatch, ME)
     page = client.get("/dashboard").text
-    assert "Registered shovelers" in page and "Not authorized" not in page
+    assert "Awaiting approval" in page and "Not authorized" not in page
     # ...and can act as an admin (create a registration token).
     csrf = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
     resp = client.post("/registration-tokens", data={"site": "nebraska", "csrf_token": csrf})

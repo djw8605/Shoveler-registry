@@ -10,11 +10,11 @@
 <body class="h-full text-slate-800 antialiased">
   <header class="border-b border-slate-200 bg-white">
     <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-      <a href="/" class="text-sm font-semibold tracking-tight text-slate-900">{{ portal_name }}</a>
+      <a href="/" class="tap text-sm font-semibold tracking-tight text-slate-900">{{ portal_name }}</a>
       {% if user %}
         <div class="flex items-center gap-4 text-sm">
           <span class="text-slate-500">{{ user.email or user.sub }}</span>
-          <a href="/auth/logout" class="link">Log out</a>
+          <a href="/auth/logout" class="link tap">Log out</a>
         </div>
       {% endif %}
     </div>

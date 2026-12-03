@@ -54,7 +54,7 @@ def test_dashboard_lists_everything(client, settings, monkeypatch):
     # The pending one shows how long it has waited and a shortened key
     # thumbprint; each approved one its host in the Health table.
     assert "Registered" in page and " ago</time>" in page
-    assert kid_for(shared_key())[:12] in page and ">shoveler</div>" in page
+    assert kid_for(shared_key())[:12] in page and ">shoveler</span>" in page
     # Seed tokens show as used, with the client they created.
     assert ">used<" in page and "&rarr; shoveler-neb1" in page
     # Known sites are offered when typing a site label.
@@ -74,7 +74,7 @@ def test_approve_labels_site_and_records_approver(client, settings, monkeypatch)
         "/pending/shoveler-pend1/approve",
         data={"site": "  brand-new-site ", "csrf_token": _csrf(client)},
     )
-    assert "Approved shoveler-pend1 for brand-new-site." in resp.text
+    assert "Approved shoveler-pend1 as brand-new-site; it can now get tokens." in resp.text
     row = _client(settings, "shoveler-pend1")
     assert (row["pending"], row["site"], row["owner_sub"], row["owner_email"]) == (
         0, "brand-new-site", CAROL, "carol@x.org"
@@ -174,7 +174,7 @@ def test_only_a_disabled_shoveler_can_be_deleted(client, settings, monkeypatch):
     assert page.count("/credentials/shoveler-neb1/enable") == 1
     resp = client.post("/credentials/shoveler-neb1/delete", data={"csrf_token": csrf})
     assert resp.url.path == "/dashboard"
-    assert "Shoveler shoveler-neb1 deleted." in resp.text
+    assert "(shoveler-neb1) and its health reports." in resp.text
     assert _client(settings, "shoveler-neb1") is None
     conn = db.connect(settings.db_path)
     try:
@@ -202,8 +202,10 @@ def test_confirm_questions_survive_quotes_in_a_site(client, settings, monkeypatc
         assert "confirm('" not in page
         handlers = re.findall(r'onsubmit="([^"]*)"', page)
         assert handlers and all("St. Mary" not in h for h in handlers)
-    assert 'data-confirm="Disable shoveler-neb1 (St. Mary&#39;s&#39;); alert(1); (&#39;)?' in pages[0]
-    assert 'data-confirm="Delete shoveler-off (St. Mary&#39;s' in pages[2]
+    assert 'data-confirm="Disable St. Mary&#39;s&#39;); alert(1); (&#39; (shoveler-neb1)?' in pages[1]
+    # The dashboard lists the disabled one, and Re-enable asks too.
+    assert 'data-confirm="Re-enable St. Mary&#39;s' in pages[0]
+    assert 'data-confirm="Delete St. Mary&#39;s' in pages[0] and 'data-confirm="Delete St. Mary&#39;s' in pages[2]
 
 
 def test_disable_and_reenable_any_shoveler(client, settings, monkeypatch):
@@ -211,13 +213,13 @@ def test_disable_and_reenable_any_shoveler(client, settings, monkeypatch):
     _as_admin(monkeypatch)
     csrf = _csrf(client)
     resp = client.post("/credentials/shoveler-neb1/disable", data={"csrf_token": csrf})
-    assert "Shoveler shoveler-neb1 disabled." in resp.text
+    assert "(shoveler-neb1); it gets no more tokens." in resp.text
     row = _client(settings, "shoveler-neb1")
     assert (row["disabled"], row["disabled_reason"]) == (1, "disabled-by-admin")
     assert "/credentials/shoveler-neb1/enable" in resp.text
 
     resp = client.post("/credentials/shoveler-neb1/enable", data={"csrf_token": csrf})
-    assert "Shoveler shoveler-neb1 re-enabled." in resp.text
+    assert "(shoveler-neb1); it can get tokens again." in resp.text
     assert _client(settings, "shoveler-neb1")["disabled"] == 0
 
 
@@ -297,7 +299,7 @@ def _traffic(settings, client_id, *, minutes=30, per_min=600, published=True, qu
 
 def _health_rows(page):
     """(status label, site) per Health-card row, in display order."""
-    card = page.split(">Health<", 1)[1].split("Registered shovelers", 1)[0]
+    card = page.split(">Health<", 1)[1].split("Registration tokens", 1)[0]
     return re.findall(r'</span>([A-Z][a-z ]+)\s*</span>.*?<a href="/shovelers/[^>]*>([^<]+)</a>',
                       card, re.S)
 
@@ -339,9 +341,11 @@ def test_dashboard_health_card(client, settings, monkeypatch):
     assert 'href="/shovelers/shoveler-ok"' in page
 
 
-def test_no_health_card_without_shovelers(client, settings, monkeypatch):
+def test_health_card_says_when_there_are_no_shovelers(client, settings, monkeypatch):
     _as_admin(monkeypatch)
-    assert ">Health<" not in client.get("/dashboard").text
+    page = client.get("/dashboard").text
+    assert ">Health<" in page and "No shovelers yet." in page
+    assert "Disabled shovelers" not in page
 
 
 def test_shoveler_page(client, settings, monkeypatch):
@@ -422,7 +426,7 @@ def test_disable_from_the_shoveler_page_returns_there(client, settings, monkeypa
     resp = client.post("/credentials/shoveler-neb1/disable",
                        data={"csrf_token": csrf, "next": "/shovelers/shoveler-neb1"})
     assert resp.url.path == "/shovelers/shoveler-neb1"
-    assert "Shoveler shoveler-neb1 disabled." in resp.text
+    assert "(shoveler-neb1); it gets no more tokens." in resp.text
     # Only back to that shoveler's own page, never elsewhere.
     resp = client.post("/credentials/shoveler-neb1/enable",
                        data={"csrf_token": csrf, "next": "https://evil.example/"})
@@ -435,3 +439,76 @@ def test_shoveler_page_unknown_or_pending(client, settings, monkeypatch):
     for cid in ("shoveler-nope", "shoveler-pend1"):
         resp = client.get(f"/shovelers/{cid}")
         assert resp.url.path == "/dashboard" and "No such shoveler." in resp.text
+
+
+def test_buttons_and_questions_follow_the_action(client, settings, monkeypatch):
+    seed_client(settings, "shoveler-neb1", site="nebraska")
+    seed_client(settings, "shoveler-off", site="wisconsin", key=new_key())
+    seed_pending(settings, "shoveler-pend1", key=new_key())
+    conn = db.connect(settings.db_path)
+    try:
+        db.disable_client(conn, "shoveler-off", "disabled-by-admin")
+    finally:
+        conn.close()
+    _as_admin(monkeypatch)
+    page = client.get("/dashboard").text
+    # Approve comes before Block key (reading, tab and phone order).
+    assert page.index(">Approve<") < page.index(">Block key<")
+    # Forgetting a request asks nothing; unblocking and re-enabling ask first.
+    forget = re.search(r'<form[^>]*action="/pending/shoveler-pend1/delete"[^>]*>', page).group(0)
+    assert "data-confirm" not in forget
+    assert 'data-confirm="Re-enable wisconsin (shoveler-off)?' in page
+    # Delete is filled red wherever it stands; Disable is not on the dashboard.
+    assert "/credentials/shoveler-neb1/disable" not in page
+    dash_delete = re.search(r'<button[^>]*>Delete<', page).group(0)
+    page_delete = re.search(r'<button[^>]*>Delete<', client.get("/shovelers/shoveler-off").text).group(0)
+    assert "bg-red-600" in dash_delete and dash_delete == page_delete
+
+
+def test_dashboard_lists_disabled_shovelers_apart(client, settings, monkeypatch):
+    seed_client(settings, "shoveler-neb1", site="nebraska")
+    seed_client(settings, "shoveler-off", site="wisconsin", key=new_key())
+    conn = db.connect(settings.db_path)
+    try:
+        db.disable_client(conn, "shoveler-off", "idle")
+    finally:
+        conn.close()
+    _as_admin(monkeypatch)
+    page = client.get("/dashboard").text
+    health = page.split(">Health<", 1)[1].split("Disabled shovelers (1)", 1)
+    assert len(health) == 2
+    # The Health rows carry the client_id (copyable, above the row's link).
+    assert "shoveler-neb1" in health[0] and "shoveler-off" not in health[0]
+    assert '<span class="relative z-10 cursor-text break-all font-mono">shoveler-neb1</span>' in health[0]
+    assert "disabled after going idle" in health[1]
+    # The dashboard refreshes itself, pausably.
+    assert 'data-refresh="60"' in page and "/static/js/refresh.js" in page
+
+
+def test_disabled_shoveler_page_shows_no_health(client, settings, monkeypatch):
+    seed_client(settings, "shoveler-off", site="wisconsin")
+    now = datetime.now(timezone.utc)
+    seed_report(settings, "shoveler-off", now - timedelta(minutes=1), started_at=now - timedelta(hours=1),
+                packets_received=10, messages_published=10, validations_failed=0,
+                rabbitmq_reconnects=0, queue_size=0)
+    conn = db.connect(settings.db_path)
+    try:
+        db.disable_client(conn, "shoveler-off", "disabled-by-admin")
+    finally:
+        conn.close()
+    _as_admin(monkeypatch)
+    page = client.get("/shovelers/shoveler-off").text
+    head = page.split("<h1", 1)[1].split("</h1>", 1)[1].split("Last report", 1)[0]
+    assert ">disabled<" in head and "Healthy" not in head
+    # Nothing on it changes, so it doesn't reload itself.
+    assert "data-refresh" not in page
+
+
+def test_flash_names_the_site_and_links_to_it(client, settings, monkeypatch):
+    seed_pending(settings, "shoveler-pend1")
+    _as_admin(monkeypatch)
+    page = client.get("/dashboard").text
+    csrf = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+    resp = client.post("/pending/shoveler-pend1/approve", data={"csrf_token": csrf, "site": "nebraska"})
+    assert "Approved shoveler-pend1 as nebraska" in resp.text
+    assert '<a href="/shovelers/shoveler-pend1" class="link">Open nebraska</a>' in resp.text

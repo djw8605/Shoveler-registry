@@ -60,8 +60,13 @@ def _check_csrf(session, submitted: Optional[str]) -> bool:
     )
 
 
-def _flash(session, message: str, level: str = "info") -> None:
-    session.setdefault("_flash", []).append({"message": message, "level": level})
+def _flash(session, message: str, level: str = "info", link: tuple[str, str] | None = None) -> None:
+    """Queue a message for the next page; `link` is (href, label) to what it
+    is about."""
+    msg = {"message": message, "level": level}
+    if link:
+        msg["link"] = {"href": link[0], "label": link[1]}
+    session.setdefault("_flash", []).append(msg)
 
 
 def _pop_flashes(session) -> list[dict]:
@@ -234,6 +239,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                     rows = db.list_reports(conn, db.to_iso(now - timedelta(hours=hours)), cid)
                     view = _health_view(r, latest.get(cid), rows, now, view["blocks"],
                                         settings.token_ttl_seconds)
+                # Idle: no token for IDLE_DAYS, so expiry will disable it soon.
+                view["idle"] = _client_view(r, settings.idle_days)["status"] == "idle"
                 fleet.append(view)
         finally:
             conn.close()
@@ -244,11 +251,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             pending=pending,
             rejected=rejected,
             reg_tokens=reg_tokens,
-            clients=[_client_view(r, settings.idle_days) for r in client_rows],
+            # Every enabled shoveler is in the Health card; the disabled
+            # ones, which have no health, are listed on their own.
+            disabled=[_client_view(r, settings.idle_days) for r in client_rows if r["disabled"]],
             known_sites=known_sites,
             fleet=fleet,
             fleet_counts=Counter(h["health"].status for h in fleet),
-            disabled_count=sum(1 for r in client_rows if r["disabled"]),
             labels=health.LABELS,
             hours=hours,
             updated=health.clock(now, now),
@@ -333,7 +341,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         finally:
             conn.close()
         if ok:
-            _flash(request.session, f"Approved {client_id} for {site}.", "info")
+            _flash(request.session, f"Approved {client_id} as {site}; it can now get tokens.",
+                   "info", (f"/shovelers/{client_id}", f"Open {site}"))
         else:
             _flash(request.session, NOT_PENDING, "error")
         return RedirectResponse("/dashboard", status_code=303)
@@ -351,7 +360,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         finally:
             conn.close()
         if ok:
-            _flash(request.session, f"Blocked the key of {client_id}.", "info")
+            _flash(request.session, f"Blocked the key of {client_id}.", "info",
+                   ("#blocked", "See Blocked keys"))
         else:
             _flash(request.session, NOT_PENDING, "error")
         return RedirectResponse("/dashboard", status_code=303)
@@ -458,7 +468,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             db.disable_client(conn, client_id, DISABLED_BY_ADMIN)
         finally:
             conn.close()
-        _flash(request.session, f"Shoveler {client_id} disabled.", "info")
+        _flash(request.session, f"Disabled {row['site']} ({client_id}); it gets no more tokens.", "info")
         return RedirectResponse(_back(next, client_id), status_code=303)
 
     @app.post("/credentials/{client_id}/enable")
@@ -479,7 +489,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             db.enable_client(conn, client_id)
         finally:
             conn.close()
-        _flash(request.session, f"Shoveler {client_id} re-enabled.", "info")
+        _flash(request.session, f"Re-enabled {row['site']} ({client_id}); it can get tokens again.", "info")
         return RedirectResponse(_back(next, client_id), status_code=303)
 
     @app.post("/credentials/{client_id}/delete")
@@ -491,11 +501,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             return RedirectResponse("/dashboard", status_code=303)
         conn = db.connect(settings.db_path)
         try:
+            row = db.get_client(conn, client_id)
             ok = db.delete_disabled_client(conn, client_id)
         finally:
             conn.close()
         if ok:
-            _flash(request.session, f"Shoveler {client_id} deleted.", "info")
+            _flash(request.session, f"Deleted {row['site']} ({client_id}) and its health reports.", "info")
         else:
             _flash(request.session, "Only a disabled shoveler can be deleted.", "error")
         # Its page is gone, so always back to the dashboard.

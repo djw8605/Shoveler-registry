@@ -42,7 +42,7 @@ def test_self_registered_shoveler_approved_disabled_reenabled(client, settings, 
     assert "Awaiting approval (1)" in dash and cid in dash and "shoveler@xrd9" in dash
     csrf = _csrf(client)
     resp = client.post(f"/pending/{cid}/approve", data={"site": "nebraska", "csrf_token": csrf})
-    assert f"Approved {cid} for nebraska." in resp.text
+    assert f"Approved {cid} as nebraska; it can now get tokens." in resp.text
     assert "Nothing awaiting approval." in resp.text
 
     # Tokens flow on the shoveler's next poll.
