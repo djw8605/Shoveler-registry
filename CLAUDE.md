@@ -34,7 +34,7 @@ Charts are uPlot (vendored from npm at build time, plain JS, no CDN).
 | `main.py` | `create_app(settings)` factory: routes, `SessionMiddleware`, CSRF, the `render()`/`admin_user()`/`refuse()` helpers, machine endpoints (`/token`, `/register`, `/report`). |
 | `expire.py` | Expiry subcommand (idle clients, stale pending registrations, old health reports): `python -m portal.expire`. |
 | `templates/` | Jinja2: `base`, `macros`, `login`, `dashboard`, `shoveler` (one shoveler's health), `registration_token`, `not_authorized`. |
-| `static/js/` | `charts.js` draws the uPlot charts from the `#series` JSON the shoveler page embeds; `refresh.js` reloads that page every minute, pausably (a meta refresh fails WCAG 2.2.1). |
+| `static/js/` | `charts.js` draws the uPlot charts from the `#series` JSON the shoveler page embeds; `refresh.js` reloads that page every minute, pausably (a meta refresh fails WCAG 2.2.1), keeping open `<details>` and waiting while a chart is zoomed; `copy.js` drives the `.js-copy` buttons (clipboard, or select-and-tell where refused). |
 
 ## Dev setup & commands
 
@@ -100,8 +100,9 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   only AFTER their assertion verifies, are kept out of the client list and
   idle-expiry, and are capped and purged. An admin approves one and types its
   site label; `owner_*` records that admin (or the token's creator).
-- **Reject vs delete** (the UI says **Block key** and **Forget**; "Delete"
-  is only the irreversible deletion of a shoveler). Reject keeps the row as `pending = 1, disabled = 1,
+- **Reject vs delete** (the UI says **Block key**, and **Forget** for a
+  pending row or **Unblock** for a blocked one; "Delete" is only the
+  irreversible deletion of a shoveler). Reject keeps the row as `pending = 1, disabled = 1,
   disabled_reason = 'rejected'` (`db.REJECTED`), so a retry with the same key
   gets it back from `/register` and `invalid_client` from `/token`; it is out
   of the pending cap and never purged. Delete (`db.delete_pending_client`)
@@ -154,11 +155,14 @@ they construct `Settings(...)` directly (see `tests/conftest.py`).
   differ by shape too. Red is only for states, so the charts never use it.
   Show times in UTC. Registration and token badges stay neutral (slate,
   indigo for an unused token), never the health hues.
-- Buttons by consequence (`button` variants): `primary` the page's action,
-  `secondary` routine or easily undone, `caution` (red text, white) stops
-  something reversibly, `danger` (filled red) only for what cannot be undone.
-  Pass `sr=` to name the row for screen readers. Links use `.link`; a table
-  row that opens a page uses `.row-link`. Rules that style uPlot's own markup go outside any
+- Buttons (`button` variants, rules in its macro comment): red also means a
+  failing state, so it is spent sparingly. `primary` the page's action;
+  `secondary` routine and every repeated row action (Disable in a table);
+  `caution` (red text) a single deliberate stop (Block key, Disable on the
+  shoveler page, Delete in a table); `danger` (filled red) only Delete on the
+  shoveler page. Pass `sr=` to name the row for screen readers, `href=` for a
+  link styled as a button. Links use `.link`; a table row that opens a page
+  uses `.row-link` (put its buttons in a `relative z-10` wrapper). Rules that style uPlot's own markup go outside any
   `@layer` in `assets/app.css`, or Tailwind purges them.
 
 ## Testing notes

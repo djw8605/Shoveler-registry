@@ -4,7 +4,7 @@
 {% block content %}
 <div class="mx-auto max-w-3xl space-y-6">
   <div class="rounded-lg border-2 border-amber-300 bg-amber-50 px-5 py-4">
-    <h1 class="text-lg font-semibold text-amber-900">Registration token created — copy it now</h1>
+    <h1 class="text-balance text-lg font-semibold text-amber-900">Registration token created — copy it now</h1>
     <p class="mt-1 max-w-prose text-sm text-amber-800">
       This is the <strong>only</strong> time the token will be shown; we store only a
       hash. It registers <strong>one</strong> shoveler for <strong>{{ site }}</strong> and
@@ -16,7 +16,7 @@
   {% call ui.card(title="Registration token for " ~ site) %}
     <div class="flex items-center gap-2">
       <code id="token" class="flex-1 break-all rounded bg-slate-100 px-3 py-2 font-mono text-sm text-slate-900">{{ token }}</code>
-      {{ ui.button("Copy", "button", "primary", extra="js-copy", sr="token") }}
+      {{ ui.button("Copy", "button", "primary", extra="js-copy js-copy-token", sr="token") }}
     </div>
   {% endcall %}
 
@@ -39,7 +39,7 @@ sudo chown {{ shoveler_user }}: {{ token_file }}</pre>
       <pre id="snippet" class="flex-1 overflow-x-auto rounded bg-slate-900 px-4 py-3 font-mono text-xs leading-5 text-slate-100">{{ snippet }}</pre>
       {{ ui.button("Copy", "button", "secondary", extra="js-copy", sr="configuration") }}
     </div>
-    <ul class="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
+    <ul class="mt-4 max-w-prose list-disc space-y-1 text-pretty pl-5 text-sm text-slate-600">
       <li>
         On first start the shoveler generates its own key, registers its public key
         with this token, and starts fetching access tokens. The private key never
@@ -62,48 +62,32 @@ sudo chown {{ shoveler_user }}: {{ token_file }}</pre>
     </ul>
   {% endcall %}
 
-  <div>
-    <a href="/dashboard" class="link text-sm">&larr; Back to dashboard</a>
+  {# Leaving is the one way to lose the token, so it is a deliberate step:
+     the browser asks first until the token has been copied (copy.js). #}
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-sm text-slate-600">Saved the token on the shoveler host?</p>
+    {{ ui.button("I've saved the token, back to dashboard", variant="secondary", href="/dashboard", extra="js-done") }}
   </div>
 </div>
 
 <p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+{% endblock %}
 
-<script>
-  // Copy-to-clipboard: each .js-copy button copies the sibling code/pre block.
-  // Where the clipboard is refused (plain http, a denied permission), select
-  // the text instead and say how to copy it, so the one chance isn't lost.
-  (function () {
-  "use strict";
-  var status = document.getElementById("copy-status");
-  var mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  function say(btn, label, message) {
-    var original = btn.dataset.label || (btn.dataset.label = btn.firstChild.textContent);
-    btn.firstChild.textContent = label;
-    status.textContent = message;
-    setTimeout(function () { btn.firstChild.textContent = original; }, 2500);
-  }
-  function select(el) {
-    var range = document.createRange();
-    range.selectNodeContents(el);
-    var sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-  document.querySelectorAll(".js-copy").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var target = btn.previousElementSibling;
-      var fallback = function () {
-        select(target);
-        var keys = mac ? "Cmd-C" : "Ctrl-C";
-        say(btn, "Press " + keys, "Couldn't copy automatically; the text is selected, press " + keys + ".");
-      };
-      if (!navigator.clipboard) return fallback();
-      navigator.clipboard.writeText(target.textContent).then(function () {
-        say(btn, "Copied", "Copied to the clipboard.");
-      }, fallback);
-    });
-  });
-  })();
-</script>
+{% block scripts %}
+  <script src="/static/js/copy.js" defer></script>
+  <script>
+    // Until the token has been copied (or the admin says it's saved), ask
+    // before leaving: Back, Refresh or closing the tab would lose it.
+    (function () {
+      "use strict";
+      var saved = false;
+      document.addEventListener("copied", function (e) {
+        if (e.target.classList.contains("js-copy-token")) saved = true;
+      });
+      document.querySelector(".js-done").addEventListener("click", function () { saved = true; });
+      window.addEventListener("beforeunload", function (e) {
+        if (!saved) { e.preventDefault(); e.returnValue = ""; }
+      });
+    })();
+  </script>
 {% endblock %}

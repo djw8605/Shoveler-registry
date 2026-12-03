@@ -12,10 +12,7 @@
         themselves. Sign-in is for registry admins only; you don't need an
         account to run a shoveler.
       </p>
-      <a href="/auth/login"
-         class="inline-flex w-full items-center justify-center rounded-md bg-indigo-600 px-3.5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2">
-        Log in with CILogon
-      </a>
+      {{ ui.button("Log in with CILogon", href="/auth/login", extra="w-full") }}
     </div>
   {% endcall %}
 </div>

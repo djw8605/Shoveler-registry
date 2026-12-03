@@ -98,7 +98,7 @@ def test_approve_twice_is_harmless(client, settings, monkeypatch):
     csrf = _csrf(client)
     client.post("/pending/shoveler-pend1/approve", data={"site": "nebraska", "csrf_token": csrf})
     resp = client.post("/pending/shoveler-pend1/approve", data={"site": "wisconsin", "csrf_token": csrf})
-    assert "That shoveler is no longer pending." in resp.text
+    assert "That shoveler is no longer pending:" in resp.text
     assert _client(settings, "shoveler-pend1")["site"] == "nebraska"
 
 
@@ -109,6 +109,8 @@ def test_reject_keeps_the_key_refused(client, settings, monkeypatch):
     resp = client.post("/pending/shoveler-pend1/reject", data={"csrf_token": csrf})
     assert "Blocked the key of shoveler-pend1." in resp.text
     assert "Nothing awaiting approval." in resp.text and "Blocked keys (1)" in resp.text
+    # Its way back is named for what it does to the key.
+    assert '>Unblock<span class="sr-only"> shoveler-pend1</span>' in resp.text
     assert "/pending/shoveler-pend1/delete" in resp.text
     row = _client(settings, "shoveler-pend1")
     assert (row["pending"], row["disabled"], row["disabled_reason"]) == (1, 1, "rejected")
@@ -119,9 +121,9 @@ def test_reject_keeps_the_key_refused(client, settings, monkeypatch):
     assert again.json()["client_id"] == "shoveler-pend1"
     assert "Nothing awaiting approval." in client.get("/dashboard").text
     resp = client.post("/pending/shoveler-pend1/approve", data={"site": "nebraska", "csrf_token": csrf})
-    assert "That shoveler is no longer pending." in resp.text
+    assert "That shoveler is no longer pending:" in resp.text
     resp = client.post("/pending/shoveler-pend1/reject", data={"csrf_token": csrf})
-    assert "That shoveler is no longer pending." in resp.text
+    assert "That shoveler is no longer pending:" in resp.text
     assert _client(settings, "shoveler-pend1")["site"] is None
 
 
@@ -136,7 +138,7 @@ def test_delete_pending_or_rejected_registration(client, settings, monkeypatch):
 
     client.post("/pending/shoveler-pend2/reject", data={"csrf_token": csrf})
     resp = client.post("/pending/shoveler-pend2/delete", data={"csrf_token": csrf})
-    assert "Forgot shoveler-pend2; it may register again." in resp.text
+    assert "Unblocked the key of shoveler-pend2; it may register again." in resp.text
     assert _client(settings, "shoveler-pend2") is None
     assert "Blocked keys (" not in resp.text
     # Forgotten: the same key registers afresh and waits for approval again.
@@ -145,7 +147,7 @@ def test_delete_pending_or_rejected_registration(client, settings, monkeypatch):
     assert "Awaiting approval (1)" in client.get("/dashboard").text
 
     resp = client.post("/pending/shoveler-pend1/delete", data={"csrf_token": csrf})
-    assert "That shoveler is no longer pending." in resp.text
+    assert "That shoveler is no longer pending:" in resp.text
 
 
 def test_only_a_disabled_shoveler_can_be_deleted(client, settings, monkeypatch):
@@ -166,6 +168,10 @@ def test_only_a_disabled_shoveler_can_be_deleted(client, settings, monkeypatch):
     client.post("/credentials/shoveler-neb1/disable", data={"csrf_token": csrf})
     page = client.get("/shovelers/shoveler-neb1").text
     assert "/credentials/shoveler-neb1/delete" in page
+    # A disabled shoveler says so at the top, with the way back.
+    assert "Disabled by an admin." in page and "its reports are refused" in page
+    assert page.index("Disabled by an admin.") < page.index("/credentials/shoveler-neb1/enable")
+    assert page.count("/credentials/shoveler-neb1/enable") == 1
     resp = client.post("/credentials/shoveler-neb1/delete", data={"csrf_token": csrf})
     assert resp.url.path == "/dashboard"
     assert "Shoveler shoveler-neb1 deleted." in resp.text
@@ -273,7 +279,7 @@ def test_posts_require_csrf(client, settings, monkeypatch):
         ("/credentials/shoveler-neb1/delete", {}),
     ]:
         resp = client.post(path, data=dict(form, csrf_token="bad"))
-        assert "Invalid CSRF token." in resp.text, path
+        assert "This page was out of date, so nothing changed." in resp.text, path
     assert _client(settings, "shoveler-pend1")["pending"] == 1
     assert _client(settings, "shoveler-neb1")["disabled"] == 0
 
@@ -318,7 +324,7 @@ def test_dashboard_health_card(client, settings, monkeypatch):
         ("Not publishing", "wisconsin"),
         ("No packets", "caltech"),
         ("Healthy", "nebraska"),
-        ("No reports", "fnal"),
+        ("Never reported", "fnal"),
     ]
     assert "1 disabled shoveler not shown;" in page
     # The why and since when, in the row (not only in a tooltip).
